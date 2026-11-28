@@ -155,8 +155,8 @@ generateInvite.addEventListener('click', async () => {
     inviteResult.hidden = false;
     copyInvite.disabled = false;
 
-    // Revocation will be enabled after its API is added.
-    revokeInvite.disabled = true;
+    // Allow the presenter to revoke this generated invitation.
+    revokeInvite.disabled = false;
 
     inviteStatus.textContent = 'Invitation generated successfully.';
   } catch (error) {
@@ -181,6 +181,86 @@ copyInvite.addEventListener('click', async () => {
   }
 });
 
+
+/* Revoke generated invitation */
+
+revokeInvite.addEventListener('click', async () => {
+  const user = auth.currentUser;
+
+  if (!user || user.uid !== PRESENTER_UID) {
+    inviteStatus.textContent = 'Presenter sign-in required.';
+    return;
+  }
+
+  if (!inviteUrl.value) return;
+
+  let token;
+
+  try {
+    const link = new URL(inviteUrl.value);
+
+    if (link.origin !== window.location.origin) {
+      throw new Error('Invalid invitation origin');
+    }
+
+    const match = link.pathname.match(
+      /^\/invite\/([A-Za-z0-9_-]{43})$/
+    );
+
+    if (!match) {
+      throw new Error('Invalid invitation link');
+    }
+
+    token = match[1];
+  } catch {
+    inviteStatus.textContent = 'Invalid invitation link.';
+    return;
+  }
+
+  revokeInvite.disabled = true;
+  inviteStatus.textContent = 'Revoking invitation...';
+
+  try {
+    const idToken = await user.getIdToken();
+
+    const response = await fetch(
+      '/api/admin/invitations/revoke',
+      {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${idToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ token }),
+        cache: 'no-store'
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(`Request failed (${response.status})`);
+    }
+
+    const result = await response.json();
+
+    if (result.revoked !== true) {
+      throw new Error('Revocation was not confirmed');
+    }
+
+    inviteUrl.value = '';
+    inviteExpiry.textContent = '';
+    inviteResult.hidden = true;
+    copyInvite.disabled = true;
+
+    inviteStatus.textContent =
+      'Invitation revoked successfully.';
+  } catch (error) {
+    inviteStatus.textContent =
+      'Could not revoke invitation: ' + error.message;
+
+    revokeInvite.disabled =
+      auth.currentUser?.uid !== PRESENTER_UID;
+  }
+});
 
 /* Active website sessions */
 
