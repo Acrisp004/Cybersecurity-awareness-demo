@@ -52,6 +52,37 @@ function readCookie(request) {
   return null;
 }
 
+async function isAuthorizedPresenter(idToken) {
+  if (!idToken || idToken.length > 10000) {
+    return false;
+  }
+
+  try {
+    const response = await fetch(
+      "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=AIzaSyARFsdjF6VrcQkaR8trPahgbaQOkjqj_Oo",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ idToken })
+      }
+    );
+
+    if (!response.ok) return false;
+
+    const data = await response.json();
+    const presenter = data.users?.[0];
+
+    return (
+      presenter?.localId ===
+        "uf3pslQ1hOTtsU7m2ezX0OQSPg53" &&
+      presenter.disabled !== true
+    );
+  } catch {
+    return false;
+  }
+}
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -68,18 +99,22 @@ export default {
         });
       }
 
-      if (
-        typeof env.Invite_Admin_Secret !== "string" ||
-        !env.Invite_Admin_Secret ||
-        request.headers.get("Authorization") !==
-          `Bearer ${env.Invite_Admin_Secret}`
-      ) {
+      
+      const authorization =
+        request.headers.get("Authorization") || "";
+
+      const idToken = authorization.startsWith("Bearer ")
+        ? authorization.slice(7)
+        : "";
+
+      if (!(await isAuthorizedPresenter(idToken))) {
         return new Response("Not authorized", {
           status: 401,
-          headers: { "Cache-Control": "no-store" }
+          headers: {
+            "Cache-Control": "no-store"
+          }
         });
       }
-
       const token = generateToken();
       const createdAt = Date.now();
       const expiresAt = createdAt + LINK_LIFETIME_SECONDS * 1000;
