@@ -86,7 +86,79 @@ async function isAuthorizedPresenter(idToken) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    
+    // Revoke an invitation. Only the authorized presenter can do this.
+    if (url.pathname === "/api/admin/invitations/revoke") {
+      if (request.method !== "POST") {
+        return new Response("Method not allowed", {
+          status: 405,
+          headers: {
+            "Allow": "POST",
+            "Cache-Control": "no-store"
+          }
+        });
+      }
 
+      const authorization =
+        request.headers.get("Authorization") || "";
+
+      const idToken = authorization.startsWith("Bearer ")
+        ? authorization.slice(7)
+        : "";
+
+      if (!(await isAuthorizedPresenter(idToken))) {
+        return new Response("Not authorized", {
+          status: 401,
+          headers: { "Cache-Control": "no-store" }
+        });
+      }
+
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return new Response("Invalid request", {
+          status: 400
+        });
+      }
+
+      const token = body?.token;
+
+      if (
+        typeof token !== "string" ||
+        !/^[A-Za-z0-9_-]{43}$/.test(token)
+      ) {
+        return new Response("Invalid invitation token", {
+          status: 400
+        });
+      }
+
+      const hash = await hashToken(token);
+      const key = `invite:${hash}`;
+
+      const invitation = await env.CYBER_AWARENESS_INVITES.get(
+        key,
+        { type: "json" }
+      );
+
+      if (
+        !invitation ||
+        !Number.isFinite(invitation.expiresAt) ||
+        Date.now() >= invitation.expiresAt
+      ) {
+        return new Response("Invitation not found or expired", {
+          status: 404
+        });
+      }
+
+      await env.CYBER_AWARENESS_INVITES.delete(key);
+
+      return Response.json(
+        { revoked: true },
+        { headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    
     // Only an authorized administrator can create links.
     if (url.pathname === "/api/admin/invitations") {
       if (request.method !== "POST") {
