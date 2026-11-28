@@ -34,21 +34,6 @@ const invited =
   Date.now() - startedAt < 60 * 60 * 1000;
 
 if (invited) {
-  // Clearly disclose what the presenter can see.
-  const notice = document.createElement('div');
-  notice.textContent =
-    'Classroom practice: The presenter can see your current ' +
-    'page and fictional checkout entries. Do not enter real ' +
-    'personal, address, or payment information.';
-
-  Object.assign(notice.style, {
-    background: '#f2e9dd',
-    color: '#35271d',
-    padding: '12px 20px',
-    textAlign: 'center',
-    fontSize: '14px'
-  });
-
   document.body.prepend(notice);
 
   const pages = {
