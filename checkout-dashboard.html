@@ -60,6 +60,26 @@ button[hidden],#signed-in[hidden]{display:none}button:focus-visible{outline:3px 
     </button>
   </div>
 </section>
+
+<section class="card" id="site-presence-panel" hidden>
+  <h2>
+    Active Website Sessions:
+    <span id="site-presence-count">0</span>
+  </h2>
+
+  <p class="muted">
+    Monitor visitors currently browsing the website.
+    Sessions update automatically.
+  </p>
+
+  <p id="site-presence-status" role="status">
+    Connecting to website sessions...
+  </p>
+
+  <div id="site-presence-list">
+    <p class="muted">No active website sessions.</p>
+  </div>
+</section>  
 <h2>Active practice sessions: <span id="session-count">0</span></h2>
 <div id="session-list" aria-live="polite"><p class="muted">No active sessions.</p></div>
 </main><script type="module" src="firebase-live-dashboard.js"></script></body></html>
