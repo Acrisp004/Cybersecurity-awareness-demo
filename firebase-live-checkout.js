@@ -29,7 +29,12 @@ if (form) {
     ['expiry', 'demo-card-expiry', 15]
   ];
   const byId = new Map(keys.map(([name, id, limit]) => [id, { name, limit }]));
-  const dbApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
+
+  const studentAppName = 'cozynest-student';
+
+  const dbApp =
+    getApps().find(app => app.name === studentAppName) ||
+    initializeApp(firebaseConfig, studentAppName);
   const auth = getAuth(dbApp);
   const db = getDatabase(dbApp);
   let recordRef = null;
