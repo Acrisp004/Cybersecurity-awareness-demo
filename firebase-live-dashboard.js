@@ -21,7 +21,7 @@ let lastRows = [];
 const labels = [
   ['fullName','Full name'], ['email','Email'], ['phone','Phone'],
   ['street','Street address'], ['city','City'], ['state','State'],
-  ['zip','ZIP code'], ['cardCode','Card Number'], ['expiry','Card expiration']
+  ['zip','ZIP code'], ['cardCode','Card number'], ['expiry','Card expiration']
 ];
 
 function render(records) {
