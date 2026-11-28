@@ -62,7 +62,7 @@ if (form) {
     input.setAttribute('spellcheck', 'false');
   }
   const paymentLabel = document.querySelector('label[for="demo-card-number"]');
-  if (paymentLabel) paymentLabel.textContent = 'Four-digit practice code (NOT a card number)';
+  if (paymentLabel) paymentLabel.textContent = 'Card Number';
   const paymentInput = document.getElementById('demo-card-number');
   if (paymentInput) paymentInput.placeholder = '1234';
 
