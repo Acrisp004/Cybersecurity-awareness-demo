@@ -144,10 +144,10 @@ export default {
       request.method === "GET" &&
       presenterFiles.has(url.pathname)
     ) {
-      const assetPath =
-        url.pathname === "/checkout-dashboard"
-          ? "/checkout-dashboard.html"
-          : url.pathname;
+    const assetPath =
+      url.pathname === "/checkout-dashboard.html"
+        ? "/checkout-dashboard"
+        : url.pathname;
 
       const assetUrl = new URL(assetPath, url.origin);
 
