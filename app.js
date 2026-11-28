@@ -21,6 +21,15 @@
       new URLSearchParams(location.search).get('classroom') === 'live-practice') {
     try { sessionStorage.setItem(classroomSessionKey, String(Date.now())); } catch {}
   }
+   
+  // Track invited visitors across the storefront.
+  if (classroomSessionActive()) {
+    import('./firebase-site-presence.js').catch(error => {
+      console.warn('Website session tracking unavailable.', error);
+    });
+  }
+
+
   const products = [{
     id:'european-linen-cotton-stitch-quilt',
     name:'European Linen Cotton Stitch Quilt', type:'quilt', color:'Natural',
