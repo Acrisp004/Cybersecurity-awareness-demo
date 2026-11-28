@@ -132,6 +132,26 @@
           ".validate": false
         }
       }
+    
+    },
+    "sitePresence": {
+      ".read": "auth != null && auth.uid === 'uf3pslQ1hOTtsU7m2ezX0OQSPg53' && auth.token.firebase.sign_in_provider === 'google.com'",
+      "$visitorId": {
+        ".write": "auth != null && auth.uid === $visitorId && auth.token.firebase.sign_in_provider === 'anonymous'",
+        ".validate": "newData.hasChildren(['page', 'startedAt', 'lastSeenAt'])",
+        "page": {
+          ".validate": "newData.isString() && (newData.val() === 'Browsing products' || newData.val() === 'Viewing product' || newData.val() === 'Viewing cart' || newData.val() === 'Checkout' || newData.val() === 'Browsing website')"
+        },
+        "startedAt": {
+          ".validate": "newData.isNumber() && newData.val() > 0"
+        },
+        "lastSeenAt": {
+          ".validate": "newData.isNumber() && newData.val() > 0"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
     }
   }
 }
