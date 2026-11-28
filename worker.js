@@ -131,6 +131,41 @@ export default {
       });
     }
 
+    // Allow the presenter login page and its required files.
+    // Firebase rules protect presenter data.
+    const presenterFiles = new Set([
+      "/checkout-dashboard",
+      "/checkout-dashboard.html",
+      "/firebase-live-dashboard.js",
+      "/firebase-config.js"
+    ]);
+
+    if (
+      request.method === "GET" &&
+      presenterFiles.has(url.pathname)
+    ) {
+      const assetPath =
+        url.pathname === "/checkout-dashboard"
+          ? "/checkout-dashboard.html"
+          : url.pathname;
+
+      const assetUrl = new URL(assetPath, url.origin);
+
+      const response = await env.ASSETS.fetch(
+        new Request(assetUrl, request)
+      );
+
+      const headers = new Headers(response.headers);
+      headers.set("Cache-Control", "private, no-store");
+      headers.set("X-Content-Type-Options", "nosniff");
+
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers
+      });
+    }
+    
     // Protect website files from unauthorized visitors.
     const invitation = await checkInvitation(env, readCookie(request));
     if (!invitation) return denyAccess();
