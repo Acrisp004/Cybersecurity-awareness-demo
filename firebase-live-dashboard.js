@@ -180,3 +180,115 @@ copyInvite.addEventListener('click', async () => {
       'Select and copy the invitation link manually.';
   }
 });
+
+
+/* Active website sessions */
+
+const presencePanel =
+  document.getElementById('site-presence-panel');
+const presenceCount =
+  document.getElementById('site-presence-count');
+const presenceStatus =
+  document.getElementById('site-presence-status');
+const presenceList =
+  document.getElementById('site-presence-list');
+
+let presenceUnsubscribe = null;
+let presenceRecords = {};
+
+// Visitors must have checked in within the last 90 seconds.
+const ACTIVE_WINDOW_MS = 90000;
+
+function renderWebsitePresence() {
+  if (auth.currentUser?.uid !== PRESENTER_UID) return;
+
+  const now = Date.now();
+
+  const activeVisitors = Object.entries(presenceRecords)
+    .filter(([, record]) =>
+      record &&
+      Number.isFinite(record.lastSeenAt) &&
+      record.lastSeenAt <= now &&
+      now - record.lastSeenAt < ACTIVE_WINDOW_MS
+    )
+    .sort((a, b) =>
+      b[1].lastSeenAt - a[1].lastSeenAt
+    );
+
+  presenceCount.textContent = String(activeVisitors.length);
+  presenceList.replaceChildren();
+
+  if (activeVisitors.length === 0) {
+    const message = document.createElement('p');
+    message.className = 'muted';
+    message.textContent = 'No active website sessions.';
+    presenceList.append(message);
+    return;
+  }
+
+  for (const [visitorId, record] of activeVisitors) {
+    const card = document.createElement('section');
+    card.className = 'session';
+
+    const heading = document.createElement('h3');
+    heading.textContent = 'Visitor ' + visitorId.slice(0, 8);
+
+    const page = document.createElement('p');
+    page.textContent = record.page || 'Browsing website';
+
+    const details = document.createElement('p');
+    details.className = 'muted';
+
+    const secondsAgo = Math.max(
+      0,
+      Math.floor((now - record.lastSeenAt) / 1000)
+    );
+
+    details.textContent =
+      'Active · Last seen ' + secondsAgo + ' seconds ago';
+
+    card.append(heading, page, details);
+    presenceList.append(card);
+  }
+}
+
+onAuthStateChanged(auth, user => {
+  if (presenceUnsubscribe) {
+    presenceUnsubscribe();
+    presenceUnsubscribe = null;
+  }
+
+  presenceRecords = {};
+  presenceCount.textContent = '0';
+  presenceList.replaceChildren();
+
+  const authorized = user?.uid === PRESENTER_UID;
+  presencePanel.hidden = !authorized;
+
+  if (!authorized) return;
+
+  presenceStatus.textContent =
+    'Connecting to live website sessions...';
+
+  presenceUnsubscribe = onValue(
+    ref(database, 'sitePresence'),
+    snapshot => {
+      presenceRecords = snapshot.val() || {};
+      renderWebsitePresence();
+
+      presenceStatus.textContent =
+        'Live website session tracking connected.';
+    },
+    error => {
+      presenceRecords = {};
+      renderWebsitePresence();
+
+      presenceStatus.textContent =
+        'Unable to read website sessions. Check Firebase rules.';
+      console.error('Presence read error:', error);
+    }
+  );
+});
+
+// Refresh the displayed activity times every 30 seconds.
+setInterval(renderWebsitePresence, 30000);
