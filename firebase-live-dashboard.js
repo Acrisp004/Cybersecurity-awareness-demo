@@ -90,3 +90,93 @@ onAuthStateChanged(auth, user => {
     say('Signed in, but reading is blocked. Copy the UID above into firebase-rules.json and publish those rules.');
   });
 });
+
+/* Presenter invitation controls */
+
+const inviteTools = document.getElementById('invitation-tools');
+const generateInvite = document.getElementById('generate-invite');
+const inviteStatus = document.getElementById('invite-status');
+const inviteResult = document.getElementById('invite-result');
+const inviteUrl = document.getElementById('invite-url');
+const inviteExpiry = document.getElementById('invite-expiry');
+const copyInvite = document.getElementById('copy-invite');
+const revokeInvite = document.getElementById('revoke-invite');
+
+const PRESENTER_UID = 'uf3pslQ1hOTtsU7m2ezX0OQSPg53';
+
+onAuthStateChanged(auth, user => {
+  const authorized = user?.uid === PRESENTER_UID;
+
+  inviteTools.hidden = !authorized;
+  generateInvite.disabled = !authorized;
+
+  inviteResult.hidden = true;
+  inviteUrl.value = '';
+  copyInvite.disabled = true;
+  revokeInvite.disabled = true;
+
+  inviteStatus.textContent = authorized
+    ? 'Ready to generate a 60-minute invitation.'
+    : 'Sign in as the presenter to manage invitations.';
+});
+
+generateInvite.addEventListener('click', async () => {
+  const user = auth.currentUser;
+
+  if (!user || user.uid !== PRESENTER_UID) {
+    inviteStatus.textContent = 'Presenter sign-in required.';
+    return;
+  }
+
+  generateInvite.disabled = true;
+  inviteStatus.textContent = 'Generating invitation...';
+
+  try {
+    const idToken = await user.getIdToken();
+
+    const response = await fetch('/api/admin/invitations', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${idToken}`
+      },
+      cache: 'no-store'
+    });
+
+    if (!response.ok) {
+      throw new Error(`Request failed (${response.status})`);
+    }
+
+    const data = await response.json();
+
+    inviteUrl.value = data.url;
+    inviteExpiry.textContent =
+      'Expires: ' + new Date(data.expiresAt).toLocaleString();
+
+    inviteResult.hidden = false;
+    copyInvite.disabled = false;
+
+    // Revocation will be enabled after its API is added.
+    revokeInvite.disabled = true;
+
+    inviteStatus.textContent = 'Invitation generated successfully.';
+  } catch (error) {
+    inviteStatus.textContent =
+      'Could not generate invitation: ' + error.message;
+  } finally {
+    generateInvite.disabled =
+      auth.currentUser?.uid !== PRESENTER_UID;
+  }
+});
+
+copyInvite.addEventListener('click', async () => {
+  if (!inviteUrl.value) return;
+
+  try {
+    await navigator.clipboard.writeText(inviteUrl.value);
+    inviteStatus.textContent = 'Invitation link copied.';
+  } catch {
+    inviteUrl.select();
+    inviteStatus.textContent =
+      'Select and copy the invitation link manually.';
+  }
+});
