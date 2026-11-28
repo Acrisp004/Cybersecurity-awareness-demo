@@ -34,8 +34,6 @@ const invited =
   Date.now() - startedAt < 60 * 60 * 1000;
 
 if (invited) {
-  document.body.prepend(notice);
-
   const pages = {
     home: 'Browsing products',
     product: 'Viewing product',
