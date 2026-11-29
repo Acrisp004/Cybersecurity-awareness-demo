@@ -159,19 +159,22 @@ export default {
       );
     }
     
-    // Only an authorized administrator can create links.
+    
+    // List and create invitations for the authorized presenter.
     if (url.pathname === "/api/admin/invitations") {
-      if (request.method !== "POST") {
+      if (
+        request.method !== "GET" &&
+        request.method !== "POST"
+      ) {
         return new Response("Method not allowed", {
           status: 405,
           headers: {
-            "Allow": "POST",
+            "Allow": "GET, POST",
             "Cache-Control": "no-store"
           }
         });
       }
 
-      
       const authorization =
         request.headers.get("Authorization") || "";
 
@@ -182,14 +185,86 @@ export default {
       if (!(await isAuthorizedPresenter(idToken))) {
         return new Response("Not authorized", {
           status: 401,
-          headers: {
-            "Cache-Control": "no-store"
-          }
+          headers: { "Cache-Control": "no-store" }
         });
       }
+
+      // GET: List all unexpired invitations.
+      if (request.method === "GET") {
+        const invitations = [];
+        let cursor;
+
+        do {
+          const page = await env.CYBER_AWARENESS_INVITES.list({
+            prefix: "invite:",
+            limit: 1000,
+            ...(cursor ? { cursor } : {})
+          });
+
+          for (const item of page.keys) {
+            const expiresAt =
+              Number(item.metadata?.expiresAt) ||
+              Number(item.expiration) * 1000;
+
+            if (
+              !Number.isFinite(expiresAt) ||
+              expiresAt <= Date.now()
+            ) {
+              continue;
+            }
+
+            const token = item.metadata?.token;
+
+            invitations.push({
+              id: item.name.slice("invite:".length),
+
+              url:
+                typeof token === "string" &&
+                /^[A-Za-z0-9_-]{43}$/.test(token)
+                  ? new URL(
+                      `/invite/${token}`,
+                      url.origin
+                    ).toString()
+                  : null,
+
+              createdAt:
+                Number.isFinite(item.metadata?.createdAt)
+                  ? new Date(
+                      item.metadata.createdAt
+                    ).toISOString()
+                  : null,
+
+              expiresAt:
+                new Date(expiresAt).toISOString()
+            });
+          }
+
+          if (page.list_complete) break;
+          cursor = page.cursor;
+        } while (cursor);
+
+        invitations.sort(
+          (a, b) =>
+            Date.parse(b.expiresAt) -
+            Date.parse(a.expiresAt)
+        );
+
+        return Response.json(
+          { invitations },
+          {
+            headers: {
+              "Cache-Control": "no-store",
+              "Referrer-Policy": "no-referrer"
+            }
+          }
+        );
+      }
+
+      // POST: Generate a new invitation.
       const token = generateToken();
       const createdAt = Date.now();
-      const expiresAt = createdAt + LINK_LIFETIME_SECONDS * 1000;
+      const expiresAt =
+        createdAt + LINK_LIFETIME_SECONDS * 1000;
       const hash = await hashToken(token);
 
       await env.CYBER_AWARENESS_INVITES.put(
@@ -199,18 +274,31 @@ export default {
           expiresAt,
           revoked: false
         }),
-        { expirationTtl: LINK_LIFETIME_SECONDS }
+        {
+          expirationTtl: LINK_LIFETIME_SECONDS,
+          metadata: {
+            token,
+            createdAt,
+            expiresAt
+          }
+        }
       );
 
-      return Response.json({
-        url: new URL(`/invite/${token}`, url.origin).toString(),
-        expiresAt: new Date(expiresAt).toISOString()
-      }, {
-        headers: {
-          "Cache-Control": "no-store",
-          "Referrer-Policy": "no-referrer"
+      return Response.json(
+        {
+          url: new URL(
+            `/invite/${token}`,
+            url.origin
+          ).toString(),
+          expiresAt: new Date(expiresAt).toISOString()
+        },
+        {
+          headers: {
+            "Cache-Control": "no-store",
+            "Referrer-Policy": "no-referrer"
+          }
         }
-      });
+      );
     }
 
     // Verify the student invitation.
