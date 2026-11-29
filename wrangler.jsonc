@@ -14,6 +14,14 @@
       "id": "75bd6ae6f02f493fa3f13c59bf96cc44"
     }
   ],
+  "previews": {
+    "kv_namespaces": [
+      {
+        "binding": "CYBER_AWARENESS_INVITES",
+        "id": "5917170032434603905a889034ea20e1"
+      }
+    ]
+  },
   "secrets": {
     "required": ["Invite_Admin_Secret"]
   }

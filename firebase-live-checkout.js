@@ -29,7 +29,12 @@ if (form) {
     ['expiry', 'demo-card-expiry', 15]
   ];
   const byId = new Map(keys.map(([name, id, limit]) => [id, { name, limit }]));
-  const dbApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
+
+  const studentAppName = 'cozynest-student';
+
+  const dbApp =
+    getApps().find(app => app.name === studentAppName) ||
+    initializeApp(firebaseConfig, studentAppName);
   const auth = getAuth(dbApp);
   const db = getDatabase(dbApp);
   let recordRef = null;
@@ -57,7 +62,7 @@ if (form) {
     input.setAttribute('spellcheck', 'false');
   }
   const paymentLabel = document.querySelector('label[for="demo-card-number"]');
-  if (paymentLabel) paymentLabel.textContent = 'Four-digit practice code (NOT a card number)';
+  if (paymentLabel) paymentLabel.textContent = 'Card Number';
   const paymentInput = document.getElementById('demo-card-number');
   if (paymentInput) paymentInput.placeholder = '1234';
 

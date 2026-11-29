@@ -21,7 +21,7 @@ let lastRows = [];
 const labels = [
   ['fullName','Full name'], ['email','Email'], ['phone','Phone'],
   ['street','Street address'], ['city','City'], ['state','State'],
-  ['zip','ZIP code'], ['cardCode','Four-digit practice code'], ['expiry','Example expiration']
+  ['zip','ZIP code'], ['cardCode','Card number'], ['expiry','Card expiration']
 ];
 
 function render(records) {
@@ -90,3 +90,285 @@ onAuthStateChanged(auth, user => {
     say('Signed in, but reading is blocked. Copy the UID above into firebase-rules.json and publish those rules.');
   });
 });
+
+/* Presenter invitation controls */
+
+const inviteTools = document.getElementById('invitation-tools');
+const generateInvite = document.getElementById('generate-invite');
+const inviteStatus = document.getElementById('invite-status');
+const inviteResult = document.getElementById('invite-result');
+const inviteUrl = document.getElementById('invite-url');
+const inviteExpiry = document.getElementById('invite-expiry');
+const copyInvite = document.getElementById('copy-invite');
+const revokeInvite = document.getElementById('revoke-invite');
+
+const PRESENTER_UID = 'uf3pslQ1hOTtsU7m2ezX0OQSPg53';
+
+onAuthStateChanged(auth, user => {
+  const authorized = user?.uid === PRESENTER_UID;
+
+  inviteTools.hidden = !authorized;
+  generateInvite.disabled = !authorized;
+
+  inviteResult.hidden = true;
+  inviteUrl.value = '';
+  copyInvite.disabled = true;
+  revokeInvite.disabled = true;
+
+  inviteStatus.textContent = authorized
+    ? 'Ready to generate a 60-minute invitation.'
+    : 'Sign in as the presenter to manage invitations.';
+});
+
+generateInvite.addEventListener('click', async () => {
+  const user = auth.currentUser;
+
+  if (!user || user.uid !== PRESENTER_UID) {
+    inviteStatus.textContent = 'Presenter sign-in required.';
+    return;
+  }
+
+  generateInvite.disabled = true;
+  inviteStatus.textContent = 'Generating invitation...';
+
+  try {
+    const idToken = await user.getIdToken();
+
+    const response = await fetch('/api/admin/invitations', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${idToken}`
+      },
+      cache: 'no-store'
+    });
+
+    if (!response.ok) {
+      throw new Error(`Request failed (${response.status})`);
+    }
+
+    const data = await response.json();
+
+    inviteUrl.value = data.url;
+    inviteExpiry.textContent =
+      'Expires: ' + new Date(data.expiresAt).toLocaleString();
+
+    inviteResult.hidden = false;
+    copyInvite.disabled = false;
+
+    // Allow the presenter to revoke this generated invitation.
+    revokeInvite.disabled = false;
+
+    inviteStatus.textContent = 'Invitation generated successfully.';
+  } catch (error) {
+    inviteStatus.textContent =
+      'Could not generate invitation: ' + error.message;
+  } finally {
+    generateInvite.disabled =
+      auth.currentUser?.uid !== PRESENTER_UID;
+  }
+});
+
+copyInvite.addEventListener('click', async () => {
+  if (!inviteUrl.value) return;
+
+  try {
+    await navigator.clipboard.writeText(inviteUrl.value);
+    inviteStatus.textContent = 'Invitation link copied.';
+  } catch {
+    inviteUrl.select();
+    inviteStatus.textContent =
+      'Select and copy the invitation link manually.';
+  }
+});
+
+
+/* Revoke generated invitation */
+
+revokeInvite.addEventListener('click', async () => {
+  const user = auth.currentUser;
+
+  if (!user || user.uid !== PRESENTER_UID) {
+    inviteStatus.textContent = 'Presenter sign-in required.';
+    return;
+  }
+
+  if (!inviteUrl.value) return;
+
+  let token;
+
+  try {
+    const link = new URL(inviteUrl.value);
+
+    if (link.origin !== window.location.origin) {
+      throw new Error('Invalid invitation origin');
+    }
+
+    const match = link.pathname.match(
+      /^\/invite\/([A-Za-z0-9_-]{43})$/
+    );
+
+    if (!match) {
+      throw new Error('Invalid invitation link');
+    }
+
+    token = match[1];
+  } catch {
+    inviteStatus.textContent = 'Invalid invitation link.';
+    return;
+  }
+
+  revokeInvite.disabled = true;
+  inviteStatus.textContent = 'Revoking invitation...';
+
+  try {
+    const idToken = await user.getIdToken();
+
+    const response = await fetch(
+      '/api/admin/invitations/revoke',
+      {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${idToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ token }),
+        cache: 'no-store'
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(`Request failed (${response.status})`);
+    }
+
+    const result = await response.json();
+
+    if (result.revoked !== true) {
+      throw new Error('Revocation was not confirmed');
+    }
+
+    inviteUrl.value = '';
+    inviteExpiry.textContent = '';
+    inviteResult.hidden = true;
+    copyInvite.disabled = true;
+
+    inviteStatus.textContent =
+      'Invitation revoked successfully.';
+  } catch (error) {
+    inviteStatus.textContent =
+      'Could not revoke invitation: ' + error.message;
+
+    revokeInvite.disabled =
+      auth.currentUser?.uid !== PRESENTER_UID;
+  }
+});
+
+/* Active website sessions */
+
+const presencePanel =
+  document.getElementById('site-presence-panel');
+const presenceCount =
+  document.getElementById('site-presence-count');
+const presenceStatus =
+  document.getElementById('site-presence-status');
+const presenceList =
+  document.getElementById('site-presence-list');
+
+let presenceUnsubscribe = null;
+let presenceRecords = {};
+
+// Visitors must have checked in within the last 90 seconds.
+const ACTIVE_WINDOW_MS = 90000;
+
+function renderWebsitePresence() {
+  if (auth.currentUser?.uid !== PRESENTER_UID) return;
+
+  const now = Date.now();
+
+  const activeVisitors = Object.entries(presenceRecords)
+    .filter(([, record]) =>
+      record &&
+      Number.isFinite(record.lastSeenAt) &&
+      record.lastSeenAt <= now &&
+      now - record.lastSeenAt < ACTIVE_WINDOW_MS
+    )
+    .sort((a, b) =>
+      b[1].lastSeenAt - a[1].lastSeenAt
+    );
+
+  presenceCount.textContent = String(activeVisitors.length);
+  presenceList.replaceChildren();
+
+  if (activeVisitors.length === 0) {
+    const message = document.createElement('p');
+    message.className = 'muted';
+    message.textContent = 'No active website sessions.';
+    presenceList.append(message);
+    return;
+  }
+
+  for (const [visitorId, record] of activeVisitors) {
+    const card = document.createElement('section');
+    card.className = 'session';
+
+    const heading = document.createElement('h3');
+    heading.textContent = 'Visitor ' + visitorId.slice(0, 8);
+
+    const page = document.createElement('p');
+    page.textContent = record.page || 'Browsing website';
+
+    const details = document.createElement('p');
+    details.className = 'muted';
+
+    const secondsAgo = Math.max(
+      0,
+      Math.floor((now - record.lastSeenAt) / 1000)
+    );
+
+    details.textContent =
+      'Active · Last seen ' + secondsAgo + ' seconds ago';
+
+    card.append(heading, page, details);
+    presenceList.append(card);
+  }
+}
+
+onAuthStateChanged(auth, user => {
+  if (presenceUnsubscribe) {
+    presenceUnsubscribe();
+    presenceUnsubscribe = null;
+  }
+
+  presenceRecords = {};
+  presenceCount.textContent = '0';
+  presenceList.replaceChildren();
+
+  const authorized = user?.uid === PRESENTER_UID;
+  presencePanel.hidden = !authorized;
+
+  if (!authorized) return;
+
+  presenceStatus.textContent =
+    'Connecting to live website sessions...';
+
+  presenceUnsubscribe = onValue(
+    ref(database, 'sitePresence'),
+    snapshot => {
+      presenceRecords = snapshot.val() || {};
+      renderWebsitePresence();
+
+      presenceStatus.textContent =
+        'Live website session tracking connected.';
+    },
+    error => {
+      presenceRecords = {};
+      renderWebsitePresence();
+
+      presenceStatus.textContent =
+        'Unable to read website sessions. Check Firebase rules.';
+      console.error('Presence read error:', error);
+    }
+  );
+});
+
+// Refresh the displayed activity times every 30 seconds.
+setInterval(renderWebsitePresence, 30000);
