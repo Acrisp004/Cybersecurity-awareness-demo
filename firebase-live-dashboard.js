@@ -159,6 +159,9 @@ generateInvite.addEventListener('click', async () => {
     revokeInvite.disabled = false;
 
     inviteStatus.textContent = 'Invitation generated successfully.';
+    
+    void loadActiveInvitations();
+
   } catch (error) {
     inviteStatus.textContent =
       'Could not generate invitation: ' + error.message;
@@ -430,7 +433,111 @@ function displayActiveInvitations(invitations) {
         'Original link unavailable (created before link history).';
     }
 
-    card.append(heading, expiry, link);
+    
+    const controls = document.createElement('div');
+    controls.style.cssText =
+      'display:flex;gap:10px;flex-wrap:wrap;margin-top:10px';
+
+    // Copy this invitation's link.
+    const copyButton = document.createElement('button');
+    copyButton.type = 'button';
+    copyButton.textContent = 'Copy Link';
+    copyButton.disabled = !invitation.url;
+
+    copyButton.addEventListener('click', async () => {
+      if (!invitation.url) return;
+
+      try {
+        await navigator.clipboard.writeText(invitation.url);
+
+        activeInvitationStatus.textContent =
+          'Invitation link copied.';
+      } catch {
+        activeInvitationStatus.textContent =
+          'Could not copy invitation link.';
+      }
+    });
+
+    // Revoke this individual invitation.
+    const revokeButton = document.createElement('button');
+    revokeButton.type = 'button';
+    revokeButton.textContent = 'Revoke Link';
+
+    revokeButton.addEventListener('click', async () => {
+      if (!window.confirm('Revoke this invitation?')) {
+        return;
+      }
+
+      const user = auth.currentUser;
+
+      if (!user || user.uid !== PRESENTER_UID) {
+        activeInvitationStatus.textContent =
+          'Presenter sign-in required.';
+        return;
+      }
+
+      revokeButton.disabled = true;
+
+      activeInvitationStatus.textContent =
+        'Revoking invitation...';
+
+      try {
+        const idToken = await user.getIdToken();
+
+        const response = await fetch(
+          '/api/admin/invitations/revoke',
+          {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${idToken}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              id: invitation.id
+            }),
+            cache: 'no-store'
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error(
+            `Request failed (${response.status})`
+          );
+        }
+
+        const result = await response.json();
+
+        if (result.revoked !== true) {
+          throw new Error('Revocation not confirmed');
+        }
+
+        // Clear the generated-link display if it matches.
+        if (
+          invitation.url &&
+          inviteUrl.value === invitation.url
+        ) {
+          inviteUrl.value = '';
+          inviteExpiry.textContent = '';
+          inviteResult.hidden = true;
+          copyInvite.disabled = true;
+          revokeInvite.disabled = true;
+        }
+
+        await loadActiveInvitations();
+
+        activeInvitationStatus.textContent =
+          'Invitation revoked successfully.';
+      } catch (error) {
+        activeInvitationStatus.textContent =
+          'Could not revoke invitation: ' + error.message;
+
+        revokeButton.disabled = false;
+      }
+    });
+
+    controls.append(copyButton, revokeButton);
+    card.append(heading, expiry, link, controls);
+
     activeInvitationList.append(card);
   }
 }
