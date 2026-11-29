@@ -59,6 +59,37 @@ button[hidden],#signed-in[hidden]{display:none}button:focus-visible{outline:3px 
       Revoke Link
     </button>
   </div>
+  
+<div id="active-invitations">
+  <h3>
+    Active Invitation Links:
+    <span id="active-invitation-count">0</span>
+  </h3>
+
+  <p class="muted">
+    View and manage all unexpired invitation links.
+  </p>
+
+  <button
+    id="refresh-invitations"
+    type="button"
+    disabled
+  >
+    Refresh Links
+  </button>
+
+  <p
+    id="active-invitation-status"
+    role="status"
+    aria-live="polite"
+  >
+    Sign in as presenter to load invitations.
+  </p>
+
+  <div id="active-invitation-list">
+    <p class="muted">No invitation links loaded.</p>
+  </div>
+</div>
 </section>
 
 <section class="card" id="site-presence-panel" hidden>

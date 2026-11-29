@@ -159,6 +159,9 @@ generateInvite.addEventListener('click', async () => {
     revokeInvite.disabled = false;
 
     inviteStatus.textContent = 'Invitation generated successfully.';
+    
+    void loadActiveInvitations();
+
   } catch (error) {
     inviteStatus.textContent =
       'Could not generate invitation: ' + error.message;
@@ -372,3 +375,240 @@ onAuthStateChanged(auth, user => {
 
 // Refresh the displayed activity times every 30 seconds.
 setInterval(renderWebsitePresence, 30000);
+
+/* Active invitation management */
+
+const activeInvitationCount =
+  document.getElementById('active-invitation-count');
+
+const activeInvitationList =
+  document.getElementById('active-invitation-list');
+
+const activeInvitationStatus =
+  document.getElementById('active-invitation-status');
+
+const refreshInvitations =
+  document.getElementById('refresh-invitations');
+
+function displayActiveInvitations(invitations) {
+  const now = Date.now();
+
+  const active = invitations.filter(item =>
+    Number.isFinite(Date.parse(item.expiresAt)) &&
+    Date.parse(item.expiresAt) > now
+  );
+
+  activeInvitationCount.textContent = String(active.length);
+  activeInvitationList.replaceChildren();
+
+  if (!active.length) {
+    const message = document.createElement('p');
+    message.className = 'muted';
+    message.textContent = 'No active invitation links.';
+    activeInvitationList.append(message);
+    return;
+  }
+
+  for (const invitation of active) {
+    const card = document.createElement('section');
+    card.className = 'session';
+
+    const heading = document.createElement('h3');
+    heading.textContent =
+      'Invitation ' + String(invitation.id).slice(0, 8);
+
+    const expiry = document.createElement('p');
+    expiry.className = 'muted';
+    expiry.textContent =
+      'Expires: ' +
+      new Date(invitation.expiresAt).toLocaleString();
+
+    const link = document.createElement('p');
+    link.style.overflowWrap = 'anywhere';
+
+    if (invitation.url) {
+      link.textContent = invitation.url;
+    } else {
+      link.textContent =
+        'Original link unavailable (created before link history).';
+    }
+
+    
+    const controls = document.createElement('div');
+    controls.style.cssText =
+      'display:flex;gap:10px;flex-wrap:wrap;margin-top:10px';
+
+    // Copy this invitation's link.
+    const copyButton = document.createElement('button');
+    copyButton.type = 'button';
+    copyButton.textContent = 'Copy Link';
+    copyButton.disabled = !invitation.url;
+
+    copyButton.addEventListener('click', async () => {
+      if (!invitation.url) return;
+
+      try {
+        await navigator.clipboard.writeText(invitation.url);
+
+        activeInvitationStatus.textContent =
+          'Invitation link copied.';
+      } catch {
+        activeInvitationStatus.textContent =
+          'Could not copy invitation link.';
+      }
+    });
+
+    // Revoke this individual invitation.
+    const revokeButton = document.createElement('button');
+    revokeButton.type = 'button';
+    revokeButton.textContent = 'Revoke Link';
+
+    revokeButton.addEventListener('click', async () => {
+      if (!window.confirm('Revoke this invitation?')) {
+        return;
+      }
+
+      const user = auth.currentUser;
+
+      if (!user || user.uid !== PRESENTER_UID) {
+        activeInvitationStatus.textContent =
+          'Presenter sign-in required.';
+        return;
+      }
+
+      revokeButton.disabled = true;
+
+      activeInvitationStatus.textContent =
+        'Revoking invitation...';
+
+      try {
+        const idToken = await user.getIdToken();
+
+        const response = await fetch(
+          '/api/admin/invitations/revoke',
+          {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${idToken}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              id: invitation.id
+            }),
+            cache: 'no-store'
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error(
+            `Request failed (${response.status})`
+          );
+        }
+
+        const result = await response.json();
+
+        if (result.revoked !== true) {
+          throw new Error('Revocation not confirmed');
+        }
+
+        // Clear the generated-link display if it matches.
+        if (
+          invitation.url &&
+          inviteUrl.value === invitation.url
+        ) {
+          inviteUrl.value = '';
+          inviteExpiry.textContent = '';
+          inviteResult.hidden = true;
+          copyInvite.disabled = true;
+          revokeInvite.disabled = true;
+        }
+
+        await loadActiveInvitations();
+
+        activeInvitationStatus.textContent =
+          'Invitation revoked successfully.';
+      } catch (error) {
+        activeInvitationStatus.textContent =
+          'Could not revoke invitation: ' + error.message;
+
+        revokeButton.disabled = false;
+      }
+    });
+
+    controls.append(copyButton, revokeButton);
+    card.append(heading, expiry, link, controls);
+
+    activeInvitationList.append(card);
+  }
+}
+
+async function loadActiveInvitations() {
+  const user = auth.currentUser;
+
+  if (!user || user.uid !== PRESENTER_UID) {
+    return;
+  }
+
+  refreshInvitations.disabled = true;
+  activeInvitationStatus.textContent =
+    'Loading active invitations...';
+
+  try {
+    const idToken = await user.getIdToken();
+
+    const response = await fetch('/api/admin/invitations', {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${idToken}`
+      },
+      cache: 'no-store'
+    });
+
+    if (!response.ok) {
+      throw new Error(`Request failed (${response.status})`);
+    }
+
+    const data = await response.json();
+
+    if (!Array.isArray(data.invitations)) {
+      throw new Error('Invalid invitation list response');
+    }
+
+    // Do not display private data after the presenter signs out.
+    if (auth.currentUser?.uid !== PRESENTER_UID) {
+      return;
+    }
+
+    displayActiveInvitations(data.invitations);
+
+    activeInvitationStatus.textContent =
+      'Invitation list updated successfully.';
+  } catch (error) {
+    activeInvitationStatus.textContent =
+      'Could not load invitations: ' + error.message;
+  } finally {
+    refreshInvitations.disabled =
+      auth.currentUser?.uid !== PRESENTER_UID;
+  }
+}
+
+refreshInvitations.addEventListener(
+  'click',
+  loadActiveInvitations
+);
+
+onAuthStateChanged(auth, user => {
+  const authorized = user?.uid === PRESENTER_UID;
+
+  refreshInvitations.disabled = !authorized;
+
+  if (!authorized) {
+    activeInvitationCount.textContent = '0';
+    activeInvitationList.replaceChildren();
+    activeInvitationStatus.textContent =
+      'Sign in as presenter to load invitations.';
+    return;
+  }
+
+  void loadActiveInvitations();
+});
