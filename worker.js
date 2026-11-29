@@ -122,18 +122,27 @@ export default {
         });
       }
 
-      const token = body?.token;
+      
+      // Accept either an invitation token or a stored invitation ID.
+      let hash;
 
       if (
-        typeof token !== "string" ||
-        !/^[A-Za-z0-9_-]{43}$/.test(token)
+        typeof body?.token === "string" &&
+        /^[A-Za-z0-9_-]{43}$/.test(body.token)
       ) {
-        return new Response("Invalid invitation token", {
-          status: 400
+        hash = await hashToken(body.token);
+      } else if (
+        typeof body?.id === "string" &&
+        /^[a-f0-9]{64}$/.test(body.id)
+      ) {
+        hash = body.id;
+      } else {
+        return new Response("Invalid invitation", {
+          status: 400,
+          headers: { "Cache-Control": "no-store" }
         });
       }
 
-      const hash = await hashToken(token);
       const key = `invite:${hash}`;
 
       const invitation = await env.CYBER_AWARENESS_INVITES.get(
